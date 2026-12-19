@@ -1,0 +1,32 @@
+# Local AI agent memory & personal machine rules (PRIVACY - never commit)
+.agents/
+.agent/
+.gemini/
+.claude/
+.cursor/
+
+# Local environment & secrets
+*.local
+.env
+.env.*
+
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Build outputs
+dist/
+dist-ssr/
+coverage/
+apps/app/src-tauri/target/
+apps/app/src-tauri/gen/
+
+# OS & editor noise
+.DS_Store
+Thumbs.db
+*.log
+npm-debug.log*
+pnpm-debug.log*
+
+# Release staging
+release-assets/

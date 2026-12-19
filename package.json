@@ -1,0 +1,27 @@
+{
+  "name": "gomoku-monorepo",
+  "private": true,
+  "version": "0.1.0",
+  "license": "GPL-3.0-only",
+  "packageManager": "pnpm@10.26.1",
+  "type": "module",
+  "scripts": {
+    "dev:web": "pnpm --filter @gomoku/app dev",
+    "build:web": "pnpm --filter @gomoku/app build",
+    "dev:desktop": "pnpm --filter @gomoku/app tauri dev",
+    "build:desktop": "pnpm --filter @gomoku/app tauri build",
+    "dev:android": "pnpm --filter @gomoku/app tauri android dev",
+    "build:android": "pnpm --filter @gomoku/app tauri android build",
+    "lint": "biome check .",
+    "format": "biome format --write .",
+    "typecheck": "pnpm -r --if-present typecheck",
+    "test": "vitest run",
+    "test:rust": "cargo test --manifest-path apps/app/src-tauri/Cargo.toml"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^1.9.4",
+    "@types/node": "^22.10.0",
+    "typescript": "^5.7.2",
+    "vitest": "^2.1.8"
+  }
+}
