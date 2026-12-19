@@ -26,8 +26,13 @@ export function App() {
     rule,
     humanColor,
     difficulty,
+    hintDifficulty,
     snapshot,
     forbiddenCoords,
+    hintCoord,
+    hintThinking,
+    hintInfo,
+    hintElapsedMs,
     showMoveNumbers,
     soundEnabled,
     themePreference,
@@ -41,10 +46,13 @@ export function App() {
     notice,
     initEngine,
     playAt,
+    requestHint,
+    applyHint,
     undo,
     resign,
     newGame,
     setDifficulty,
+    setHintDifficulty,
     setShowMoveNumbers,
     setSoundEnabled,
     setThemePreference,
@@ -63,7 +71,14 @@ export function App() {
 
   const boardDisabled =
     snapshot.status !== "playing" ||
+    hintThinking ||
     (mode === "pve" && (aiThinking || snapshot.currentTurn !== humanColor));
+
+  const canRequestHint =
+    snapshot.status === "playing" &&
+    !aiThinking &&
+    !hintThinking &&
+    (mode === "pvp" || snapshot.currentTurn === humanColor);
 
   const renderStatusText = () => {
     if (snapshot.status === "black_win") {
@@ -74,6 +89,9 @@ export function App() {
     }
     if (snapshot.status === "draw") {
       return "棋盘已满，本局和棋！";
+    }
+    if (hintThinking) {
+      return `Rapfi AI 正在计算提示（${DIFFICULTY_PROFILES[hintDifficulty].label}强度）...`;
     }
     if (mode === "pve" && aiThinking) {
       return "Rapfi AI 正在思考落子...";
@@ -172,6 +190,7 @@ export function App() {
             disabled={boardDisabled}
             showMoveNumbers={showMoveNumbers}
             forbiddenCoords={forbiddenCoords}
+            hintCoord={hintCoord}
             onCellClick={(x, y) => {
               void playAt(x, y);
             }}
@@ -183,16 +202,18 @@ export function App() {
             <h2 className="panel-title">
               对局控制
               <span
-                className={`badge ${aiThinking ? "thinking" : engineReady ? "ready" : ""}`}
+                className={`badge ${aiThinking || hintThinking ? "thinking" : engineReady ? "ready" : ""}`}
                 data-testid="engine-badge"
               >
-                {aiThinking
-                  ? "Rapfi 思考中"
-                  : engineReady
-                    ? "Rapfi 就绪"
-                    : engineInitializing
-                      ? "加载引擎中..."
-                      : "未初始化"}
+                {hintThinking
+                  ? "提示分析中"
+                  : aiThinking
+                    ? "Rapfi 思考中"
+                    : engineReady
+                      ? "Rapfi 就绪"
+                      : engineInitializing
+                        ? "加载引擎中..."
+                        : "未初始化"}
               </span>
             </h2>
 
@@ -309,6 +330,67 @@ export function App() {
                 新对局
               </button>
             </div>
+          </div>
+
+          <div className="panel-card">
+            <h2 className="panel-title">
+              AI 落子提示
+              <span className="badge" data-testid="hint-strength-badge">
+                {DIFFICULTY_PROFILES[hintDifficulty].label}强度
+              </span>
+            </h2>
+
+            <div className="field-group">
+              <span className="field-label">提示强度选择</span>
+              <div className="btn-row-4">
+                {DIFFICULTY_LIST.map((diff) => (
+                  <button
+                    key={`hint-${diff}`}
+                    type="button"
+                    data-testid={`hint-diff-${diff}`}
+                    className={`btn ${hintDifficulty === diff ? "active" : ""}`}
+                    disabled={hintThinking}
+                    onClick={() => setHintDifficulty(diff)}
+                  >
+                    {DIFFICULTY_PROFILES[diff].label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <button
+              type="button"
+              data-testid="btn-hint"
+              className="btn primary"
+              disabled={!canRequestHint}
+              onClick={() => void requestHint()}
+            >
+              {hintThinking ? "Rapfi 正在分析最佳落点..." : "获取 AI 提示"}
+            </button>
+
+            {hintCoord && (
+              <div className="hint-result-box" data-testid="hint-result">
+                <div className="hint-result-meta">
+                  <span className="hint-result-coord">
+                    推荐落子：{formatCoordLabel(hintCoord, snapshot.boardSize)}
+                  </span>
+                  <span className="hint-result-detail">
+                    强度：{DIFFICULTY_PROFILES[hintDifficulty].label}
+                    {hintInfo.depth !== undefined ? ` · 深度 ${hintInfo.depth}` : ""}
+                    {hintElapsedMs !== null ? ` · ${hintElapsedMs}ms` : ""}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  data-testid="btn-apply-hint"
+                  className="btn primary"
+                  disabled={boardDisabled}
+                  onClick={() => void applyHint()}
+                >
+                  采纳落子
+                </button>
+              </div>
+            )}
           </div>
 
           <div className="panel-card">

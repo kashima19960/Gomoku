@@ -29,6 +29,9 @@
   --last-move-ring: #dc2626;
   --win-ring: #16a34a;
   --forbidden-mark: #dc2626;
+  --hint-ring: #0284c7;
+  --hint-fill: rgba(2, 132, 199, 0.2);
+  --hint-soft-bg: rgba(2, 132, 199, 0.1);
 }
 
 :root[data-theme="dark"] {
@@ -62,6 +65,9 @@
   --last-move-ring: #f97316;
   --win-ring: #22c55e;
   --forbidden-mark: #f87171;
+  --hint-ring: #38bdf8;
+  --hint-fill: rgba(56, 189, 248, 0.24);
+  --hint-soft-bg: rgba(56, 189, 248, 0.14);
 }
 
 * {
@@ -472,6 +478,48 @@ body,
   background: var(--bg-danger-soft);
   color: var(--text-danger);
   border: 1px solid rgba(220, 38, 38, 0.3);
+}
+
+.hint-result-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 11px;
+  border-radius: 10px;
+  background: var(--hint-soft-bg);
+  border: 1px solid var(--hint-ring);
+  font-size: 0.82rem;
+}
+
+.hint-result-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.hint-result-coord {
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.hint-result-detail {
+  font-size: 0.74rem;
+  color: var(--text-secondary);
+}
+
+@keyframes hint-pulse {
+  0%,
+  100% {
+    opacity: 0.95;
+  }
+  50% {
+    opacity: 0.55;
+  }
+}
+
+.hint-marker-ring {
+  animation: hint-pulse 1.5s ease-in-out infinite;
 }
 
 @media (max-width: 920px) {

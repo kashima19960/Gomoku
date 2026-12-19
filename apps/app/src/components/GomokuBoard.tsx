@@ -8,6 +8,7 @@ interface GomokuBoardProps {
   disabled: boolean;
   showMoveNumbers: boolean;
   forbiddenCoords: ReadonlyArray<{ x: number; y: number }>;
+  hintCoord: Coord | null;
   onCellClick: (x: number, y: number) => void;
 }
 
@@ -27,6 +28,7 @@ export function GomokuBoard({
   disabled,
   showMoveNumbers,
   forbiddenCoords,
+  hintCoord,
   onCellClick,
 }: GomokuBoardProps) {
   const [hoverCoord, setHoverCoord] = useState<Coord | null>(null);
@@ -184,6 +186,8 @@ export function GomokuBoard({
               snapshot.lastMove !== null && snapshot.lastMove.x === x && snapshot.lastMove.y === y;
             const isWin = winKeySet.has(key);
             const isForbidden = stone === STONE.EMPTY && forbiddenKeySet.has(key);
+            const isHint =
+              stone === STONE.EMPTY && hintCoord !== null && hintCoord.x === x && hintCoord.y === y;
             const isHover =
               !disabled &&
               stone === STONE.EMPTY &&
@@ -200,6 +204,7 @@ export function GomokuBoard({
                 data-stone={
                   stone === STONE.BLACK ? "black" : stone === STONE.WHITE ? "white" : "empty"
                 }
+                data-hint={isHint ? "true" : undefined}
                 onMouseEnter={() => {
                   if (!disabled && stone === STONE.EMPTY) {
                     setHoverCoord({ x, y });
@@ -240,6 +245,36 @@ export function GomokuBoard({
                   >
                     <line x1={cx - 6} y1={cy - 6} x2={cx + 6} y2={cy + 6} />
                     <line x1={cx + 6} y1={cy - 6} x2={cx - 6} y2={cy + 6} />
+                  </g>
+                )}
+
+                {/* AI Hint recommended move indicator */}
+                {isHint && (
+                  <g className="hint-marker-ring" style={{ pointerEvents: "none" }}>
+                    <circle
+                      cx={cx}
+                      cy={cy}
+                      r={CELL * 0.44}
+                      fill="var(--hint-fill)"
+                      stroke="var(--hint-ring)"
+                      strokeWidth="2.4"
+                      strokeDasharray="4 2.5"
+                    />
+                    <circle cx={cx} cy={cy} r={4.5} fill="var(--hint-ring)" />
+                    <text
+                      x={cx}
+                      y={cy - CELL * 0.56}
+                      textAnchor="middle"
+                      dominantBaseline="middle"
+                      fontSize="10.5"
+                      fontWeight="800"
+                      fill="var(--hint-ring)"
+                      stroke={isDark ? "#1e293b" : "#f8fafc"}
+                      strokeWidth="3"
+                      paintOrder="stroke"
+                    >
+                      荐
+                    </text>
                   </g>
                 )}
 

@@ -3,7 +3,10 @@ import type { EngineStatus, IGomokuEngine, ThinkRequest, ThinkResult } from "@go
 import { describe, expect, it, vi } from "vitest";
 import { createGameStore } from "../stores/useGameStore";
 
-function createFakeEngine(moves: Array<{ x: number; y: number }>): IGomokuEngine {
+function createFakeEngine(
+  moves: Array<{ x: number; y: number }>,
+  receivedRequests?: ThinkRequest[],
+): IGomokuEngine {
   let idx = 0;
   let ready = false;
   return {
@@ -19,7 +22,8 @@ function createFakeEngine(moves: Array<{ x: number; y: number }>): IGomokuEngine
         error: null,
       };
     },
-    async think(_req: ThinkRequest): Promise<ThinkResult> {
+    async think(req: ThinkRequest): Promise<ThinkResult> {
+      receivedRequests?.push(req);
       const move = moves[idx++] ?? { x: 0, y: 0 };
       return {
         move,
@@ -107,5 +111,51 @@ describe("@gomoku/app game store", () => {
     expect(store.getState().resolvedTheme).toBe("dark");
     store.getState().syncSystemTheme(false);
     expect(store.getState().resolvedTheme).toBe("light");
+  });
+
+  it("supports AI hint with independent selectable strength in both PvE and PvP", async () => {
+    const requests: ThinkRequest[] = [];
+    const fake = createFakeEngine(
+      [
+        { x: 7, y: 7 }, // Hint for Black in PvE
+        { x: 8, y: 8 }, // AI White reply in PvE
+        { x: 6, y: 7 }, // Hint for White in PvP
+      ],
+      requests,
+    );
+    const store = createGameStore(fake);
+    await store.getState().initEngine();
+    await store.getState().newGame({ mode: "pve", humanColor: STONE.BLACK, difficulty: "easy" });
+
+    // Select master strength for hints while opponent remains easy
+    store.getState().setHintDifficulty("master");
+    expect(store.getState().difficulty).toBe("easy");
+    expect(store.getState().hintDifficulty).toBe("master");
+
+    await store.getState().requestHint();
+    expect(requests[0]?.difficulty).toBe("master");
+    expect(requests[0]?.aiColor).toBe(STONE.BLACK);
+    expect(store.getState().hintCoord).toEqual({ x: 7, y: 7 });
+    expect(store.getState().hintElapsedMs).toBe(42);
+
+    // Applying hint plays Black's recommended move, clears hint, and triggers Easy AI White reply
+    await store.getState().applyHint();
+    expect(store.getState().hintCoord).toBeNull();
+    expect(store.getState().snapshot.history).toHaveLength(2);
+    expect(requests[1]?.difficulty).toBe("easy");
+    expect(requests[1]?.aiColor).toBe(STONE.WHITE);
+
+    // Hint also works in PvP for White's turn with chosen strength
+    await store.getState().newGame({ mode: "pvp" });
+    store.getState().setHintDifficulty("medium");
+    await store.getState().playAt(7, 7); // Black plays
+    await store.getState().requestHint();
+    expect(requests[2]?.difficulty).toBe("medium");
+    expect(requests[2]?.aiColor).toBe(STONE.WHITE);
+    expect(store.getState().hintCoord).toEqual({ x: 6, y: 7 });
+
+    // Undo clears active hint
+    store.getState().undo();
+    expect(store.getState().hintCoord).toBeNull();
   });
 });

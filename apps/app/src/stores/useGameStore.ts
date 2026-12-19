@@ -1,4 +1,5 @@
 import {
+  type Coord,
   DEFAULT_BOARD_SIZE,
   type ForbiddenReason,
   type GameMode,
@@ -7,6 +8,7 @@ import {
   type PlayerColor,
   type RuleType,
   STONE,
+  getStone,
   opponentOf,
 } from "@gomoku/core";
 import {
@@ -58,8 +60,13 @@ export interface GameStoreState {
   rule: RuleType;
   humanColor: PlayerColor;
   difficulty: EngineDifficulty;
+  hintDifficulty: EngineDifficulty;
   snapshot: GameSnapshot;
   forbiddenCoords: Array<{ x: number; y: number; reason: ForbiddenReason }>;
+  hintCoord: Coord | null;
+  hintThinking: boolean;
+  hintInfo: EngineThinkingInfo;
+  hintElapsedMs: number | null;
   showMoveNumbers: boolean;
   soundEnabled: boolean;
   themePreference: ThemePreference;
@@ -74,6 +81,9 @@ export interface GameStoreState {
 
   initEngine: () => Promise<void>;
   playAt: (x: number, y: number) => Promise<void>;
+  requestHint: () => Promise<void>;
+  applyHint: () => Promise<void>;
+  clearHint: () => void;
   undo: () => void;
   resign: () => void;
   newGame: (overrides?: {
@@ -83,6 +93,7 @@ export interface GameStoreState {
     difficulty?: EngineDifficulty;
   }) => Promise<void>;
   setDifficulty: (difficulty: EngineDifficulty) => void;
+  setHintDifficulty: (difficulty: EngineDifficulty) => void;
   setShowMoveNumbers: (show: boolean) => void;
   setSoundEnabled: (enabled: boolean) => void;
   setThemePreference: (pref: ThemePreference) => void;
@@ -192,8 +203,13 @@ export function createGameStore(customEngine?: IGomokuEngine) {
       rule: "freestyle",
       humanColor: STONE.BLACK,
       difficulty: "medium",
+      hintDifficulty: "hard",
       snapshot: game.getSnapshot(),
       forbiddenCoords: [],
+      hintCoord: null,
+      hintThinking: false,
+      hintInfo: {},
+      hintElapsedMs: null,
       showMoveNumbers: false,
       soundEnabled: true,
       themePreference: initialPref,
@@ -227,6 +243,7 @@ export function createGameStore(customEngine?: IGomokuEngine) {
       async playAt(x: number, y: number) {
         const state = get();
         if (state.snapshot.status !== "playing") return;
+        if (state.hintThinking) return;
         if (
           state.mode === "pve" &&
           (state.aiThinking || state.snapshot.currentTurn !== state.humanColor)
@@ -246,6 +263,9 @@ export function createGameStore(customEngine?: IGomokuEngine) {
         set({
           snapshot: res.snapshot,
           forbiddenCoords: computeForbidden(),
+          hintCoord: null,
+          hintInfo: {},
+          hintElapsedMs: null,
           notice: null,
         });
 
@@ -254,15 +274,107 @@ export function createGameStore(customEngine?: IGomokuEngine) {
         }
       },
 
+      async requestHint() {
+        const state = get();
+        if (state.snapshot.status !== "playing") return;
+        if (state.aiThinking || state.hintThinking) return;
+        if (state.mode === "pve" && state.snapshot.currentTurn !== state.humanColor) {
+          return;
+        }
+
+        const currentGen = ++searchGeneration;
+        set({
+          hintThinking: true,
+          hintCoord: null,
+          hintInfo: {},
+          hintElapsedMs: null,
+          engineError: null,
+          notice: null,
+        });
+
+        try {
+          if (!get().engineReady) {
+            await get().initEngine();
+          }
+          if (currentGen !== searchGeneration) {
+            return;
+          }
+
+          const latest = get();
+          const result = await engine.think({
+            boardSize: latest.snapshot.boardSize,
+            rule: latest.snapshot.rule,
+            history: latest.snapshot.history,
+            aiColor: latest.snapshot.currentTurn,
+            difficulty: latest.hintDifficulty,
+            onProgress: (info) => {
+              if (currentGen === searchGeneration) {
+                set({ hintInfo: info });
+              }
+            },
+          });
+
+          if (currentGen !== searchGeneration) {
+            return;
+          }
+
+          const currentSnap = get().snapshot;
+          if (
+            getStone(currentSnap.board, currentSnap.boardSize, result.move.x, result.move.y) !==
+            STONE.EMPTY
+          ) {
+            set({
+              hintThinking: false,
+              engineError: `AI 提示返回了已占用位置 (${result.move.x}, ${result.move.y})`,
+            });
+            return;
+          }
+
+          set({
+            hintThinking: false,
+            hintCoord: result.move,
+            hintInfo: result.info,
+            hintElapsedMs: result.elapsedMs,
+          });
+        } catch (err) {
+          if (currentGen !== searchGeneration) {
+            return;
+          }
+          const message = err instanceof Error ? err.message : String(err);
+          if (message !== "Search cancelled.") {
+            set({
+              hintThinking: false,
+              engineError: `AI 提示计算失败: ${message}`,
+            });
+          } else {
+            set({ hintThinking: false });
+          }
+        }
+      },
+
+      async applyHint() {
+        const coord = get().hintCoord;
+        if (!coord) return;
+        await get().playAt(coord.x, coord.y);
+      },
+
+      clearHint() {
+        set({
+          hintCoord: null,
+          hintInfo: {},
+          hintElapsedMs: null,
+        });
+      },
+
       undo() {
         const state = get();
         if (state.snapshot.history.length === 0) return;
 
-        // Cancel any ongoing AI search cleanly
-        if (state.aiThinking) {
+        // Cancel any ongoing AI search or hint cleanly
+        if (state.aiThinking || state.hintThinking) {
           searchGeneration += 1;
           engine.stop();
-          set({ aiThinking: false, engineReady: false });
+          set({ aiThinking: false, hintThinking: false, engineReady: false });
         }
 
         let steps = 1;
@@ -279,6 +391,9 @@ export function createGameStore(customEngine?: IGomokuEngine) {
         set({
           snapshot: nextSnapshot,
           forbiddenCoords: computeForbidden(),
+          hintCoord: null,
+          hintInfo: {},
+          hintElapsedMs: null,
           notice: null,
           aiInfo: {},
         });
@@ -296,26 +411,29 @@ export function createGameStore(customEngine?: IGomokuEngine) {
       resign() {
         const state = get();
         if (state.snapshot.status !== "playing") return;
-        if (state.aiThinking) {
+        if (state.aiThinking || state.hintThinking) {
           searchGeneration += 1;
           engine.stop();
-          set({ aiThinking: false, engineReady: false });
+          set({ aiThinking: false, hintThinking: false, engineReady: false });
         }
         const resignColor = state.mode === "pve" ? state.humanColor : state.snapshot.currentTurn;
         const nextSnapshot = game.resign(resignColor);
         set({
           snapshot: nextSnapshot,
           forbiddenCoords: [],
+          hintCoord: null,
+          hintInfo: {},
+          hintElapsedMs: null,
           notice: null,
         });
       },
 
       async newGame(overrides = {}) {
         const prev = get();
-        if (prev.aiThinking) {
+        if (prev.aiThinking || prev.hintThinking) {
           searchGeneration += 1;
           engine.stop();
-          set({ aiThinking: false, engineReady: false });
+          set({ aiThinking: false, hintThinking: false, engineReady: false });
         } else {
           searchGeneration += 1;
         }
@@ -334,6 +452,10 @@ export function createGameStore(customEngine?: IGomokuEngine) {
           difficulty: nextDifficulty,
           snapshot: nextSnapshot,
           forbiddenCoords: computeForbidden(),
+          hintCoord: null,
+          hintThinking: false,
+          hintInfo: {},
+          hintElapsedMs: null,
           aiThinking: false,
           aiInfo: {},
           aiLastElapsedMs: null,
@@ -348,6 +470,10 @@ export function createGameStore(customEngine?: IGomokuEngine) {
 
       setDifficulty(difficulty) {
         set({ difficulty });
+      },
+
+      setHintDifficulty(hintDifficulty) {
+        set({ hintDifficulty });
       },
 
       setShowMoveNumbers(showMoveNumbers) {
