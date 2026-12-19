@@ -14,8 +14,10 @@ describe("workspace configuration", () => {
 
     const pkg = JSON.parse(readFileSync(resolve(rootDir, "package.json"), "utf8")) as {
       license?: string;
+      packageManager?: string;
     };
     expect(pkg.license).toBe("GPL-3.0");
+    expect(pkg.packageManager).toMatch(/^pnpm@/);
   });
 
   it("excludes private local agent memory directories from git", () => {
@@ -37,7 +39,8 @@ describe("workspace configuration", () => {
 
     const releaseYml = readFileSync(releasePath, "utf8");
     expect(releaseYml).toContain("contents: write");
-    expect(releaseYml).toContain("tauri-apps/tauri-action");
+    expect(releaseYml).toContain("pnpm build:desktop");
+    expect(releaseYml).toContain("softprops/action-gh-release");
     expect(releaseYml).toContain("gomoku-web-dist.zip");
 
     const readme = readFileSync(readmePath, "utf8");
