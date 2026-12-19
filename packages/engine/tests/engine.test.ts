@@ -154,6 +154,51 @@ describe("@gomoku/engine protocol and Rapfi WASM adapter", () => {
     expect(mock.isTerminated()).toBe(true);
   });
 
+  it("resets engine board with START before BEGIN when starting a new game after prior moves", async () => {
+    const mock = createMockTransport();
+    const engine = new RapfiWasmEngine({
+      createTransport: () => mock.transport,
+    });
+
+    const initPromise = engine.init();
+    mock.emitReady();
+    await initPromise;
+
+    // First game move (non-empty board)
+    const firstThink = engine.think({
+      boardSize: 15,
+      rule: "freestyle",
+      history: [{ x: 7, y: 7, color: STONE.BLACK, moveNumber: 1 }],
+      aiColor: STONE.WHITE,
+      difficulty: "easy",
+    });
+    mock.emitStdout("8,8");
+    await firstThink;
+
+    const prevCount = mock.sent.length;
+
+    // New game with AI moving first (empty board -> BEGIN)
+    const secondThink = engine.think({
+      boardSize: 15,
+      rule: "freestyle",
+      history: [],
+      aiColor: STONE.BLACK,
+      difficulty: "easy",
+    });
+    const newCommands = mock.sent.slice(prevCount);
+    expect(newCommands[0]).toBe("START 15");
+    expect(newCommands[newCommands.length - 1]).toBe("BEGIN");
+
+    mock.emitStdout("MESSAGE depth 6-10 ev +15 n 420");
+    mock.emitStdout("7,7");
+    const result = await secondThink;
+    expect(result.move).toEqual({ x: 7, y: 7 });
+    expect(result.info.depth).toBe(6);
+    expect(result.info.evalText).toBe("+15");
+
+    engine.dispose();
+  });
+
   it("verifies bundled Rapfi WASM binaries and data files exist in repository", () => {
     const currentDir = dirname(fileURLToPath(import.meta.url));
     const rapfiDir = resolve(currentDir, "../../../apps/app/public/engines/rapfi");

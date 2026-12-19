@@ -33,6 +33,7 @@ export function formatDifficultyCommands(profile: DifficultyProfile): string[] {
     `INFO MAX_NODE ${profile.maxNodes}`,
     `INFO STRENGTH ${profile.strength}`,
     "INFO THREAD_NUM 1",
+    "INFO SHOW_DETAIL 2",
     "INFO GAME_TYPE 1",
   ];
 }
@@ -88,7 +89,31 @@ export function parseGomocupLine(rawLine: string): ParsedGomocupLine {
   }
 
   if (line.startsWith("MESSAGE ")) {
-    return { kind: "message", text: line.slice(8).trim() };
+    const text = line.slice(8).trim();
+    const parsed: Partial<EngineThinkingInfo> = { message: text };
+    const depthMatch = /\bdepth\s+(\d+)/i.exec(text);
+    if (depthMatch?.[1]) {
+      parsed.depth = Number.parseInt(depthMatch[1], 10);
+    }
+    const evalMatch = /\bev\s+([+-]?\w+)/i.exec(text);
+    if (evalMatch?.[1]) {
+      parsed.evalText = evalMatch[1];
+    }
+    const winrateMatch = /\bwinrate\s+(\d+(?:\.\d+)?)%?/i.exec(text);
+    if (winrateMatch?.[1]) {
+      const val = Number.parseFloat(winrateMatch[1]);
+      if (!Number.isNaN(val)) {
+        parsed.winRate = val > 1 ? val / 100 : val;
+      }
+    }
+    if (
+      parsed.depth !== undefined ||
+      parsed.evalText !== undefined ||
+      parsed.winRate !== undefined
+    ) {
+      return { kind: "info", field: "MESSAGE", value: text, parsed };
+    }
+    return { kind: "message", text };
   }
 
   if (line.startsWith("INFO ")) {

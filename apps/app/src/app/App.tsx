@@ -283,7 +283,10 @@ export function App() {
                 type="button"
                 data-testid="btn-undo"
                 className="btn"
-                disabled={snapshot.history.length === 0}
+                disabled={
+                  snapshot.history.length === 0 ||
+                  (mode === "pve" && humanColor === STONE.WHITE && snapshot.history.length <= 1)
+                }
                 onClick={() => undo()}
               >
                 悔棋
@@ -340,9 +343,13 @@ export function App() {
                 </div>
                 <div className="stat-box">
                   <span className="stat-value">
-                    {aiInfo.winRate !== undefined ? `${(aiInfo.winRate * 100).toFixed(1)}%` : "-"}
+                    {aiInfo.winRate !== undefined
+                      ? `${(aiInfo.winRate * 100).toFixed(1)}%`
+                      : (aiInfo.evalText ?? "-")}
                   </span>
-                  <span className="stat-label">AI 胜率</span>
+                  <span className="stat-label">
+                    {aiInfo.winRate !== undefined ? "AI 胜率" : "局面评估"}
+                  </span>
                 </div>
                 <div className="stat-box">
                   <span className="stat-value">

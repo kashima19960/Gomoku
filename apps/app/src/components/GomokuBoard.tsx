@@ -12,7 +12,7 @@ interface GomokuBoardProps {
 }
 
 const CELL = 36;
-const MARGIN = 34;
+const MARGIN = 46;
 const STAR_POINTS: ReadonlyArray<readonly [number, number]> = [
   [3, 3],
   [11, 3],
@@ -142,7 +142,7 @@ export function GomokuBoard({
               fontSize="10.5"
               fontWeight="600"
             >
-              <text x={pos} y={16} textAnchor="middle" dominantBaseline="middle">
+              <text x={pos} y={14} textAnchor="middle" dominantBaseline="middle">
                 {colLabel}
               </text>
               <text x={pos} y={viewSize - 13} textAnchor="middle" dominantBaseline="middle">
@@ -323,7 +323,7 @@ export function GomokuBoard({
                     fill={
                       isLast
                         ? stone === STONE.BLACK
-                          ? "#fb923c"
+                          ? "#fde047"
                           : "#dc2626"
                         : stone === STONE.BLACK
                           ? "#f8fafc"

@@ -255,8 +255,8 @@ export class RapfiWasmEngine implements IGomokuEngine {
         timer,
       };
 
-      // Configure engine state cleanly before requesting move
-      if (this.initializedBoardSize !== request.boardSize) {
+      // Always reset engine board with START when starting a fresh empty game (prevents "Board is not empty." on BEGIN)
+      if (this.initializedBoardSize !== request.boardSize || request.history.length === 0) {
         activeTransport.sendCommand(formatStartCommand(request.boardSize));
         this.initializedBoardSize = request.boardSize;
       }
