@@ -23,6 +23,15 @@ importers:
 
   packages/core: {}
 
+  packages/engine:
+    dependencies:
+      '@gomoku/core':
+        specifier: workspace:*
+        version: link:../core
+      '@gomoku/platform':
+        specifier: workspace:*
+        version: link:../platform
+
   packages/platform: {}
 
 packages:
