@@ -1,0 +1,38 @@
+{
+  "name": "gomoku-monorepo",
+  "version": "0.1.0",
+  "private": true,
+  "license": "GPL-3.0",
+  "description": "Cross-platform Gomoku (Five-in-a-Row) game for Web, Desktop, and Mobile powered by React, Tauri v2, and Rapfi AI engine.",
+  "repository": {
+    "type": "git",
+    "url": "git@github.com:kashima19960/Gomoku.git"
+  },
+  "engines": {
+    "node": ">=20.0.0",
+    "pnpm": ">=9.0.0"
+  },
+  "scripts": {
+    "dev:web": "pnpm --filter @gomoku/app dev",
+    "build:web": "pnpm --filter @gomoku/app build",
+    "preview:web": "pnpm --filter @gomoku/app preview",
+    "dev:desktop": "pnpm --filter @gomoku/app tauri dev",
+    "build:desktop": "pnpm --filter @gomoku/app tauri build",
+    "dev:android": "pnpm --filter @gomoku/app tauri android dev",
+    "build:android": "pnpm --filter @gomoku/app tauri android build",
+    "lint": "biome check .",
+    "lint:fix": "biome check --write .",
+    "format": "biome format --write .",
+    "typecheck": "pnpm -r --if-present typecheck",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^1.9.4",
+    "typescript": "^5.8.2",
+    "vitest": "^3.0.8"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": ["@biomejs/biome", "esbuild"]
+  }
+}
