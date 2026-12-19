@@ -126,8 +126,11 @@ jobs:
           path: release-assets
           merge-multiple: true
 
-      - name: List assets to publish
-        run: ls -lh release-assets
+      - name: Flatten and list assets to publish
+        run: |
+          mkdir -p release-flat
+          find release-assets -type f -exec cp -v {} release-flat/ \;
+          ls -lh release-flat
 
       - name: Publish Release Assets
         uses: softprops/action-gh-release@v2
@@ -143,4 +146,4 @@ jobs:
             - **Linux**: `.AppImage` / `.deb` package (Tauri v2)
             - **macOS**: `.dmg` disk image (Tauri v2)
           prerelease: ${{ !startsWith(github.ref, 'refs/tags/') }}
-          files: release-assets/*
+          files: release-flat/*
