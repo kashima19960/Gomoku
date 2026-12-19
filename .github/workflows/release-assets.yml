@@ -1,0 +1,159 @@
+name: Release Assets
+
+on:
+  push:
+    branches: [master]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-assets-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+jobs:
+  build-web:
+    name: Build Web Assets
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build web bundle
+        run: pnpm build:web
+
+      - name: Package web archives and checksums
+        run: |
+          mkdir -p web-out
+          (cd apps/app/dist && zip -r ../../../web-out/gomoku-web.zip .)
+          tar -czf web-out/gomoku-web.tar.gz -C apps/app/dist .
+          (cd web-out && sha256sum gomoku-web.zip gomoku-web.tar.gz > SHA256SUMS-web.txt)
+
+      - name: Upload web artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-assets
+          path: web-out/*
+
+  build-desktop:
+    name: Build Desktop Assets (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install Linux Tauri dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev \
+            libappindicator3-dev \
+            librsvg2-dev \
+            patchelf \
+            build-essential \
+            libssl-dev
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Rust build
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: apps/app/src-tauri
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build Tauri desktop bundles
+        run: pnpm build:desktop
+
+      - name: Collect desktop installers (Unix)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          mkdir -p desktop-out
+          find apps/app/src-tauri/target/release/bundle -type f \
+            \( -name '*.dmg' -o -name '*.AppImage' -o -name '*.deb' -o -name '*.rpm' \) \
+            -exec cp -v {} desktop-out/ \;
+          ls -lh desktop-out
+
+      - name: Collect desktop installers (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path desktop-out | Out-Null
+          Get-ChildItem -Path apps/app/src-tauri/target/release/bundle -Recurse -File |
+            Where-Object { $_.Extension -in '.exe', '.msi' } |
+            ForEach-Object { Copy-Item $_.FullName -Destination desktop-out/ -Verbose }
+          Get-ChildItem desktop-out
+
+      - name: Upload desktop artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-assets-${{ matrix.os }}
+          path: desktop-out/*
+
+  publish-github-assets:
+    name: Publish GitHub Release Assets
+    needs: [build-web, build-desktop]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download all build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: List assets to publish
+        run: ls -lh release-assets
+
+      - name: Publish formal release (tag v*)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: release-assets/*
+
+      - name: Publish rolling nightly release (master push)
+        if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: nightly
+          name: Nightly Build (master)
+          body: |
+            Automated build from `${{ github.ref_name }}` commit `${{ github.sha }}`.
+
+            Included assets:
+            - Web static bundle (`gomoku-web.zip`, `gomoku-web.tar.gz`, `SHA256SUMS-web.txt`)
+            - Desktop installers built with Tauri v2 (Windows, macOS, Linux)
+          prerelease: true
+          make_latest: 'false'
+          files: release-assets/*
