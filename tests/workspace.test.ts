@@ -23,4 +23,26 @@ describe("workspace configuration", () => {
     expect(gitignore).toContain(".agents/");
     expect(gitignore).toContain(".gemini/");
   });
+
+  it("includes GitHub Actions CI, Release Assets workflows, and standard documentation", () => {
+    const ciPath = resolve(rootDir, ".github/workflows/ci.yml");
+    const releasePath = resolve(rootDir, ".github/workflows/release-assets.yml");
+    const readmePath = resolve(rootDir, "README.md");
+    const archPath = resolve(rootDir, "docs/architecture.md");
+
+    expect(existsSync(ciPath)).toBe(true);
+    expect(existsSync(releasePath)).toBe(true);
+    expect(existsSync(readmePath)).toBe(true);
+    expect(existsSync(archPath)).toBe(true);
+
+    const releaseYml = readFileSync(releasePath, "utf8");
+    expect(releaseYml).toContain("contents: write");
+    expect(releaseYml).toContain("tauri-apps/tauri-action");
+    expect(releaseYml).toContain("gomoku-web-dist.zip");
+
+    const readme = readFileSync(readmePath, "utf8");
+    expect(readme).toContain("GPL-3.0");
+    expect(readme).toContain("Rapfi");
+    expect(readme).toContain("pnpm dev:web");
+  });
 });
