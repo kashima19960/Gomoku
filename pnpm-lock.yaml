@@ -20,6 +20,8 @@ importers:
 
   packages/core: {}
 
+  packages/platform: {}
+
 packages:
 
   '@biomejs/biome@1.9.4':
